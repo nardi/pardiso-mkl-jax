@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+# A new push to a pull request cancels the run for the previous push. Other
+# events get a group of their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -25,6 +30,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      # On Windows, cibuildwheel calls uv from PATH to install the build and
+      # test dependencies. The manylinux image contains its own uv.
+      - uses: astral-sh/setup-uv@v7
       # Builds the same wheels as the publish workflow, so a wheel that fails
       # to build is caught on every PR and push to main, and not only when
       # a release is published. The `test_wheels` job tests them.

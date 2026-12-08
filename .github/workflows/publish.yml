@@ -11,6 +11,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      # On Windows, cibuildwheel calls uv from PATH to install the build and
+      # test dependencies. The manylinux image contains its own uv.
+      - uses: astral-sh/setup-uv@v7
       # On Linux this builds inside a manylinux container and repairs the
       # result with auditwheel; on Windows it repairs with delvewheel
       # instead. Both per [tool.cibuildwheel] in pyproject.toml, so the
