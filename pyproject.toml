@@ -9,14 +9,22 @@ requires = [
     # installation too, not just while building.
     "mkl-devel>=2024",
     # jaxlib ships the XLA FFI headers the extension compiles against, and
-    # jax.ffi.include_dir() (queried from meson.build) is how their location
-    # is discovered, so jax itself must be present in the build environment.
-    "jax>=0.10",
+    # jax.ffi.include_dir() (queried from meson.build) is how their location is
+    # discovered, so jax itself must be present in the build environment. The
+    # build uses the oldest jaxlib that has a wheel for the target Python
+    # version. XLA accepts FFI handlers compiled against an older FFI API
+    # version, but it rejects handlers compiled against a newer one. jaxlib
+    # 0.11.1 is the first release with a wheel for Python 3.15. Bump these pins
+    # together with the `jax` lower bound in `dependencies`.
+    "jax==0.10.0; python_version < '3.15'",
+    "jaxlib==0.10.0; python_version < '3.15'",
+    "jax==0.11.1; python_version >= '3.15'",
+    "jaxlib==0.11.1; python_version >= '3.15'",
 ]
 
 [project]
 name = "pardiso-mkl-jax"
-version = "0.4.0"
+version = "0.4.1"
 description = "JAX-compatible interface to the oneMKL Pardiso direct sparse solver"
 readme = "README.md"
 license = "MIT"
@@ -72,9 +80,13 @@ no-build-isolation-package = ["pardiso-mkl-jax"]
 setup = ["--vsenv"]
 
 [tool.cibuildwheel]
+# uv installs the build and test dependencies in place of pip.
+build-frontend = "build[uv]"
 # The mkl PyPI wheels are only published for Linux and Windows (x86_64), so
 # only those platforms are built.
-build = "{cp311-manylinux_x86_64,cp312-manylinux_x86_64,cp313-manylinux_x86_64,cp311-win_amd64,cp312-win_amd64,cp313-win_amd64}"
+build = "cp31{1,2,3,4,5}-{manylinux_x86_64,win_amd64}"
+# Only the publish workflow runs this test. The `test_wheels` job in the tests
+# workflow tests each wheel against each supported jax minor version instead.
 test-requires = "pytest"
 test-command = "pytest {project}/tests"
 

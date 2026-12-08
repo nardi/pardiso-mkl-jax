@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+# A new push to a pull request cancels the run for the previous push. Other
+# events get a group of their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -25,8 +30,64 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      # Builds the same wheels as the publish workflow and runs the test
-      # suite against each one (per [tool.cibuildwheel] in pyproject.toml),
-      # so a wheel that fails to build or fails its tests is caught on every
-      # PR and push to main rather than only when cutting a release.
-      - uses: pypa/cibuildwheel@v4.1.0
+      # On Windows, cibuildwheel calls uv from PATH to install the build and
+      # test dependencies. The manylinux image contains its own uv.
+      - uses: astral-sh/setup-uv@v7
+      # Builds the same wheels as the publish workflow, so a wheel that fails
+      # to build is caught on every PR and push to main, and not only when
+      # a release is published. The `test_wheels` job tests them.
+      - uses: pypa/cibuildwheel@v4.3.5
+        env:
+          CIBW_TEST_SKIP: "*"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  test_wheels:
+    needs: build_wheels
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    name: test_wheels (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHON_VERSION: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse
+      # Each jax minor version has its own step. A step also runs when an
+      # earlier step failed.
+      # jaxlib 0.10 has no wheels for Python 3.15.
+      - name: Test with jax 0.10
+        if: ${{ !cancelled() && matrix.python != '3.15' }}
+        env:
+          JAX_VERSION: "0.10"
+        # The wheel is installed from its file path, because the same version
+        # can also be on PyPI. --no-project uses the environment created here,
+        # so the package is not built from source.
+        run: &test_wheel |
+          uv venv --clear --python "$PYTHON_VERSION"
+          uv pip install wheelhouse/*-"cp${PYTHON_VERSION//./}"-*.whl \
+            "jax==$JAX_VERSION.*" "jaxlib==$JAX_VERSION.*" pytest
+          uv run --no-project pytest tests
+      # jax 0.11 and later require Python 3.12 or later.
+      - name: Test with jax 0.11
+        if: ${{ !cancelled() && matrix.python != '3.11' }}
+        env:
+          JAX_VERSION: "0.11"
+        run: *test_wheel
+      - name: Test with jax 0.12
+        if: ${{ !cancelled() && matrix.python != '3.11' }}
+        env:
+          JAX_VERSION: "0.12"
+        run: *test_wheel
