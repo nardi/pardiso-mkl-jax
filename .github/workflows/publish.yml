@@ -16,7 +16,7 @@ jobs:
       # instead. Both per [tool.cibuildwheel] in pyproject.toml, so the
       # uploaded wheels are installable on any compatible system rather than
       # only on the runner's own toolchain.
-      - uses: pypa/cibuildwheel@v4.1.0
+      - uses: pypa/cibuildwheel@v4.3.5
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}

@@ -29,4 +29,4 @@ jobs:
       # suite against each one (per [tool.cibuildwheel] in pyproject.toml),
       # so a wheel that fails to build or fails its tests is caught on every
       # PR and push to main rather than only when cutting a release.
-      - uses: pypa/cibuildwheel@v4.1.0
+      - uses: pypa/cibuildwheel@v4.3.5
